@@ -1,0 +1,96 @@
+ # Product:     Amiga Meshcore library
+ # File:        makefile.master.vbcc
+ # Description: meshcore package makefile template for VBCC compiler  
+ #              Release and Debug builds. The is used to generate the actual
+ #              build makefile.
+ # Changes:     Initial version
+ #
+ # Copyright 2026 Aidan Holmes
+ #
+ # Licensed under the Apache License, Version 2.0 (the "License");
+ # you may not use this file except in compliance with the License.
+ # You may obtain a copy of the License at
+ #
+ #     http://www.apache.org/licenses/LICENSE-2.0
+ #
+ # Unless required by applicable law or agreed to in writing, software
+ # distributed under the License is distributed on an "AS IS" BASIS,
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
+# 	Makefile for meshcore.lib and test application. This uses make to build for VBCC
+LIBDEVMAJOR = 1
+LIBDEVMINOR = 1
+LIBDEVDATE = "15.12.2026"
+
+VCROOTBIN = $(VBCC)/bin
+CC = $(VCROOTBIN)/vc
+VASM = $(VCROOTBIN)/vasmm68k_mot
+SCOPTS = +aos68k -lamiga
+
+SRC = ../Src
+BIN = Bin
+OBJ = Objs
+DEVICENAME = meshcore
+LIBNAME = $(DEVICENAME).lib
+LIBDEVNAME = $(DEVICENAME).library
+AMINETNAME = MeshcoreLib
+
+MINIDBHOME=../../miniDB
+MINIDBLIBH=$(MINIDBHOME)/MiniDB/Include
+MINIDBLIBH2=$(MINIDBHOME)/MiniDB/Include/C
+
+EXTRA_H = -I$(MINIDBLIBH) -I$(MINIDBLIBH2) -I../$(AMINETNAME)/Include -I../$(AMINETNAME)/Include/C
+
+DEFSTD = -DAS_LIBRARY -DLIBDEVMAJOR=$(LIBDEVMAJOR) -DLIBDEVMINOR=$(LIBDEVMINOR) -DLIBDEVDATE=$(LIBDEVDATE) -DLIBDEVNAME=$(LIBDEVNAME)
+CFLAGS = $(SCOPTS) $(DEFSTD) -I$(VBCC)/targets/m68k-amigaos/include $(EXTRA_H) -static -v
+
+OBJS = $(OBJ)/crypto.o $(OBJ)/meshcore.o $(OBJ)/queue.o $(OBJ)/serialise.o $(OBJ)/command.o $(OBJ)/events.o $(OBJ)/radiocfg.o $(OBJ)/channel.o
+LIBOBJS = $(OBJ)/timing.o $(OBJ)/libdev.o $(OBJ)/meshcorelib.o
+OBJSTest = $(OBJ)/main.o
+OBJSSerialTest = $(OBJ)/serialtest.o
+OBJSCommsTest = $(OBJ)/commstest.o
+OBJSTestLib = $(OBJ)/testlib.o $(OBJ)/timing.o
+OBJSASM = $(OBJ)/sha256acc.o
+ALLOBJS = $(OBJS) $(LIBOBJS) $(OBJSSerialTest) $(OBJSCommsTest) $(OBJSTestLib) $(OBJSTest)
+
+.PHONY: all dirs clean lib
+
+all: dirs $(BIN)/$(LIBNAME) $(BIN)/Test $(BIN)/TestLib $(BIN)/CommsTest $(BIN)/$(LIBDEVNAME) $(BIN)/SerialTest
+
+dirs:
+	mkdir -p $(BIN)
+	mkdir -p $(OBJ)
+
+lib: $(BIN)/$(LIBDEVNAME)
+	cp $(BIN)/$(LIBDEVNAME) ../$(AMINETNAME)/$(LIBDEVNAME)
+	mkdir -p ../$(AMINETNAME)/Include/$(DEVICENAME)/
+	cp $(SRC)/meshlibtypes.h ../$(AMINETNAME)/Include/$(DEVICENAME)/libtypes.h
+	
+clean:
+	rm -f $(OBJ)/*.o $(OBJ)/*.asm $(BIN)/*.lnk $(BIN)/*.info $(BIN)/*.map $(BIN)/*.gst $(BIN)/$(LIBNAME) $(BIN)/$(LIBDEVNAME) $(BIN)/Test $(BIN)/TestLib $(BIN)/SerialTest $(BIN)/CommsTest
+
+$(BIN)/$(LIBDEVNAME): $(BIN)/$(LIBNAME) $(LIBOBJS)
+	$(CC) $(CFLAGS) -o $@ $(LIBOBJS) -L$(BIN) -l$(DEVICENAME)
+	
+$(BIN)/Test: $(BIN)/$(LIBNAME) $(OBJSTest)
+	$(CC) $(CFLAGS) -o $@ $(OBJSTest) -L$(BIN) -l$(DEVICENAME)
+
+$(BIN)/TestLib: $(BIN)/$(LIBDEVNAME) $(OBJSTestLib)
+	$(CC) $(CFLAGS) -o $@ $(OBJSTestLib)
+
+$(BIN)/CommsTest: $(OBJSCommsTest)
+	$(CC) $(CFLAGS) -o $@ $(OBJSCommsTest)
+
+$(BIN)/SerialTest: $(BIN)/$(LIBNAME) $(OBJSSerialTest)
+	$(CC) $(CFLAGS) -o $@ $(OBJSSerialTest) -L$(BIN) -l$(DEVICENAME)
+	
+$(BIN)/$(LIBNAME): $(OBJS) $(OBJSASM)
+	cat $(OBJS) $(OBJSASM) > $(BIN)/$(LIBNAME)
+
+$(ALLOBJS): $(OBJ)/%.o: $(SRC)/%.c
+	$(CC) $(CFLAGS) -c $^ -o $@
+
+$(OBJSASM): $(OBJ)/%.o: $(SRC)/%.asm
+	$(VASM) -Fhunk $^ -o $@

@@ -1,0 +1,54 @@
+Short: Meshcore library
+Kurz: Meshcore library
+Uploader: amiga@aidanholmes.co.uk (Aidan Holmes)
+Author: amiga@aidanholmes.co.uk (Aidan Holmes)
+Type: comm/misc
+Version: 1.1
+Requires: Poseidon USB, USB controller and a Meshcore radio
+Architecture: m68k-amigaos >= v36
+Distribution: Aminet
+
+About
+-----
+Meshcore companion radio library for USB or serial radio devices.
+See meshcore.io for information regarding all radio devices.
+
+The library manages the serial connection to the radio device and
+talks the companion radio protocol to manage configuration, setup
+contacts, define channels and send messages (plus much more). 
+Meshcore.library creates a singleton process which can coordinate
+with multiple applications running in Workbench. 
+
+Meshcore.library plays nicely with Workbench and can be unloaded 
+when not in use with a shell command: 
+> avial flush
+
+Library Install
+---------------
+Copy meshcore.library to LIBS:
+
+Versions
+--------
+1.0 - 12 Dec 2026: First released version for testing and feedback.
+1.1 - 15 Dec 2026: Minor update to support and fix some radio configuration
+
+IMPORTANT NOTE:
+---------------
+Testing has been conducted with a USB Xiao nRF52840 directly using Rapidroad. 
+Testing also run with Rpi Waveshare SX1262 modified to connect to RS232 
+and the Amiga serial port using a MAX3232 adaptor board. 
+Other serial hardware may not be fully compatible with Amiga serial hardware. 
+Please check all specifications and required voltages before plugging in and
+powering up. 
+All data provided by this library should not be used where accuracy, safety
+and data protection are important.
+
+Copyright
+-----------------
+Meshcore data library is Copyright (c) 2026 Aidan Holmes.
+
+Amiga Meshcore consists of v1.2 SHA256 code by Robert Leffmann which is used
+under his own permissive license.
+https://github.com/Leffmann/SHA256
+
+Licensed under Apache 2.0 (see LICENSE file for full information)

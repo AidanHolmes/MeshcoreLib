@@ -199,3 +199,10 @@
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+   LICENSED MESHCORE.LIBRARY COMPONENTS
+   
+   Amiga Meshcore consists of v1.2 SHA256 code by Robert Leffmann with
+   code used under his own permissive license.
+   For details, see 
+   https://github.com/Leffmann/SHA256/tree/master?tab=License-1-ov-file

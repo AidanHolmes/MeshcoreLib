@@ -1,0 +1,45 @@
+==id $Id: meshcore_lib.sfd,v 1.0 2026/08/22 aidan Exp $
+==base _MeshcoreBase
+==include <exec/types.h>
+==include <meshcore/libtypes.h>
+==copyright Copyright (C) 2026 Aidan Holmes
+==bias 30
+==public
+APTR AllocateHandle()()
+VOID FreeHandle(APTR handle)(a3)
+BOOL OpenSerial(APTR handle,char *deviceName,ULONG unit,ULONG baud)(a3/a0/d0/d1)
+BOOL CloseSerial(APTR handle)(a3)
+BOOL Connected(APTR handle)(a3)
+BOOL MuteEvent(APTR handle,ULONG event)(a3/d0)
+BOOL HearEvent(APTR handle,ULONG event)(a3/d0)
+ULONG GetEvents(APTR handle, BOOL clear)(a3/d0)
+ULONG GetEventInfo(APTR handle, BYTE event, struct EventInfo *info, BOOL clear)(a3/d0/a1/d1)
+UWORD NewContactInfo(APTR handle, ULONG time, struct MeshContactInfo *info, UWORD contacts)(a3/d0/a1/d1)
+UWORD NewMessageInfo(APTR handle, LONG channelID, ULONG id, struct MeshMessageInfo *info, UWORD messages)(a3/d0/d1/a1/d2)
+UWORD NextContactInfo(APTR handle, ULONG time, ULONG recno, struct MeshContactInfo *info, UWORD contacts)(a3/d0/d1/a1/d2)
+UWORD NextMessageInfo(APTR handle, LONG channelID, ULONG id, ULONG recno, struct MeshMessageInfo *info, UWORD messages)(a3/d0/d1/d2/a1/d3)
+BYTE GetSignal(APTR handle)(a3)
+struct MeshChannel* GetChannel(APTR handle, UBYTE id)(a3/d0)
+UWORD GetContactInfo(APTR handle, ULONG recno, struct MeshContactInfo *info)(a3/d0/a1)
+BOOL MessageToChannel(APTR handle, UBYTE channelID, char *message)(a3/d0/a1)
+UWORD GetMessageInfo(APTR handle, ULONG recno, ULONG channelid, struct MeshMessageInfo *info)(a3/d0/d1/a1)
+struct MeshcoreDevice* GetDeviceInfo(APTR handle)(a3)
+struct MeshcoreRadio* GetRadioInfo(APTR handle)(a3)
+struct MeshcoreConnectParam* GetSerialInfo(APTR handle)(a3)
+BOOL SetRadioHashChannel(APTR handle, char *hashchan)(a3/a1)
+BOOL SetRadioChannel(APTR handle, char *name, UBYTE *pk)(a3/a1/a2)
+BOOL DeleteRadioChannel(APTR handle, UBYTE idx)(a3/d1)
+BOOL SendAdvert(APTR handle, BOOL flood)(a3/d1)
+BOOL MessageToDirect(APTR handle, UBYTE *pkprefix, char *message)(a3/a0/a1)
+BOOL ContactInRadio(APTR handle, UBYTE *pk)(a3/a0)
+BOOL GetContactInfoByPK(APTR handle, UBYTE *pk, struct MeshContactInfo *info)(a3/a0/a1)
+BOOL AddContactToRadio(APTR handle, struct MeshContactInfo *info)(a3/a0)
+BOOL RemoveContactFromRadio(APTR handle, UBYTE *pk, BOOL onlyFromRadio)(a3/a0/d0)
+BOOL UpdateIdentity(APTR handle, char *name, BOOL locationInAdvert, LONG lat, LONG lon)(a3/a0/d1/d2/d3)
+BOOL SetRadioParams(APTR handle, ULONG freq, ULONG bw, UBYTE sf, UBYTE cr, BOOL repeat, UBYTE power)(a3/d0/d1/d2/d3/d4/d5)
+BOOL UpdateContactConfig(APTR handle, BOOL autoadd, UBYTE bits, BYTE maxhops)(a3/d0/d1/d2)
+struct MeshcoreAutoAdd* GetAutoAddConfig(APTR handle)(a3)
+BOOL UpdateHashMode(APTR handle, UBYTE hashsize)(a3/d0)
+BOOL SetFloodScope(APTR handle, char *name, UBYTE *key)(a3/a0/a1)
+struct MeshcoreFloodScope* GetFloodScope(APTR handle)(a3)
+==end
