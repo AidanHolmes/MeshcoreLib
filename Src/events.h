@@ -3,6 +3,7 @@
  * File:        events.h
  * Description: Meshcore event handling function module
  * Changes:     v1.0 code for Amiga OS 3
+ *              v1.1 doSendDirectFailed command handler
  *
  *
  * Copyright 2026 Aidan Holmes
@@ -52,6 +53,8 @@ enum meshcore_return onMessageWaiting(struct Meshcore *root);
 // Command callback functions to initialise command properly
 enum meshcore_return fnScanAllChannelsCmd(struct Meshcore *root, struct MeshCommand *cmd);
 
+// Command fail handlers
+enum meshcore_return doSendDirectFailed(struct Meshcore *root, struct MeshCommand *acmd);
 
 
 

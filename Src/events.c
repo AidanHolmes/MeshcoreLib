@@ -3,6 +3,8 @@
  * File:        events.c
  * Description: Meshcore event handling function module
  * Changes:     v1.0 code for Amiga OS 3
+ *              v1.1 doSendDirectFailed command handler added
+ *                   Fix: Estimated timeout incorrectly read from RESP_CODE_SENT
  *
  *
  * Copyright 2026 Aidan Holmes
@@ -258,7 +260,7 @@ enum meshcore_return doMessageProcessing(struct Meshcore *root, struct MeshComma
 	ULONG incindex = 0;
 	char *pk = NULL;
 	ULONG channelID = 0xFFFFFFFF;
-	//id:i6|snr:d4|prefixpk:c12|channel:n3|pathlen:n3|path:c64|type:n2|sendertime:n10|signature:c8|text:c255|status:c2|_udx:1|_idx:3|_idx:7|_idx:8|_idx:9|
+	//id:i6|snr:d4|prefixpk:c12|channel:n3|pathlen:n3|path:c64|type:n2|sendertime:n10|signature:c8|status:c2|text:c255|_udx:1|_idx:3|_idx:7|_idx:8|_idx:9|
 	char fmt_contactmsg[] =         "#0:x6:#:ub:#:xb:u10:#:#:#02:cv";
 	char fmt_contactmsg_type2[] =   "#0:x6:#:ub:#:xb:u10:x4:#:#02:cv";
 	char fmt_contactmsgv3[] =       "db:p2:x6:#:ub:#:xb:u10:#:#:#02:cv";
@@ -423,7 +425,6 @@ enum meshcore_return doError(struct Meshcore *root, struct MeshCommand *cmd, UBY
 static enum meshcore_return saveMessageToDirect(struct Meshcore *root, struct MeshCommand *cmd)
 {
 	//id:i6|snr:d4|prefixpk:c12|channel:n3|pathlen:n3|path:c64|type:n2|sendertime:n10|signature:c8|text:c255|status:c10|_udx:1|_idx:3|_idx:7|_idx:8|_idx:9|
-	struct MeshcoreChannel *chan = NULL;
 	struct EventInfo info;
 	char tmpstr[17];
 	int ret =0;
@@ -472,6 +473,8 @@ static enum meshcore_return saveMessageToDirect(struct Meshcore *root, struct Me
 	if (root->interface.fnEvent){
 		initEvent(&info, meshradio_messagereceive, ok);
 		info.key = cmd->dbid;
+		info.pklen = 6;
+		memcpy(info.pk, topk, 6);
 		D(bug(root, "saveMessageToDirect: eventing message %d (flag 0x%08X), key %u\n", meshradio_messagereceive, 1 << meshradio_messagereceive, cmd->dbid));
 		root->interface.fnEvent(root->interface.context, root, &info);
 	}
@@ -550,32 +553,33 @@ enum meshcore_return doPacketSent(struct Meshcore *root, struct MeshCommand *cmd
 {
 	ULONG timeout; // suggested timeout in ms
 	struct MeshCommand *acmd;
+	enum meshcore_return ret = ok;
 	
 	if (response == RESP_CODE_SENT){
-		
-		// Move to ACK async queue
-		if (!(acmd = (struct MeshCommand*)MESH_Add_New_Item(&root->qasynccmd,FALSE))){
-			return oknull; // queue likely full, just ignore and ack will fail (minor)
+		// Attempt to save and if successful then create an async cmd for final confirmation
+		if (isMeshcoreOK(ret=saveMessageToDirect(root, cmd))){
+			// Move to ACK async queue
+			if (!(acmd = (struct MeshCommand*)MESH_Add_New_Item(&root->qasynccmd,FALSE))){
+				return oknull; // queue likely full, just ignore and ack will fail (minor)
+			}
+			
+			// Copy the command contents san the Node structure.
+			// Always use this copy routine to avoid mistakes copying the Node.
+			copyCommand(acmd, cmd);
+			
+			acmd->mesgType = root->frame[1]; // remember if flood or direct
+			memcpy(acmd->acktag, &root->frame[2], 4); // Set ACK tag
+			memcpy(&timeout, &root->frame[6], 4);
+			acmd->timeout = LONG_BYTE_SWAP(timeout); // use suggested timeout
+			acmd->timeout /= 1000; // convert to seconds
+			
+			resetTransitions(acmd); // don't need old transitions
+			
+			D(bug(root, "doPacketSent: recevied RESP_CODE_SENT, using suggested timeout 0x%08X\n", acmd->timeout));
 		}
-		
-		// Copy the command contents san the Node structure.
-		// Always use this copy routine to avoid mistakes copying the Node.
-		copyCommand(acmd, cmd);
-		
-		acmd->mesgType = root->frame[1]; // remember if flood or direct
-		memcpy(acmd->acktag, &root->frame[2], 4); // Set ACK tag
-		memcpy(&timeout, &root->frame[5], 4);
-		acmd->timeout = LONG_BYTE_SWAP(timeout); // use suggested timeout
-		acmd->timeout /= 1000; // convert to seconds
-		
-		resetTransitions(acmd); // don't need old transitions
-		
-		D(bug(root, "doPacketSent: recevied RESP_CODE_SENT, using suggested timeout 0x%04X\n", acmd->timeout));
-		
-		return saveMessageToDirect(root, cmd);
 	}
 	
-	return ok;
+	return ret;
 }
 
 enum meshcore_return fnScanAllChannelsCmd(struct Meshcore *root, struct MeshCommand *cmd)
@@ -595,95 +599,6 @@ enum meshcore_return fnScanAllChannelsCmd(struct Meshcore *root, struct MeshComm
 	}
 }
 
-enum meshcore_return onPushNewAdvert(struct Meshcore *root)
-{
-	return doContactProcessing(root, NULL, MeshCommandCode(root));
-}
-
-enum meshcore_return onPushCodeAdvert(struct Meshcore *root)
-{
-	struct MeshCommand *command;
-	ULONG contacttime ;
-	UBYTE contactsCmd[] = {CMD_GET_CONTACTS,0,0,0,0};
-	
-	// Use last contact time received from RESP_CODE_END_OF_CONTACTS
-	contacttime = LONG_BYTE_SWAP(root->latestContactTime);
-	memcpy(contactsCmd+1, &contacttime, sizeof(ULONG));
-	
-	// Queue new request to pull fresh contacts from radio
-	if (!(command = (struct MeshCommand*)MESH_Add_New_Item(&root->qcmd,TRUE))){
-		return queue_full_warn;
-	}
-	initCommand(command, contactsCmd, sizeof(contactsCmd), root->lastEpochTime);
-	addTransition(command, RESP_CODE_CONTACTS_START, mesh_idle, TRUE, doContactProcessingStart);
-	addTransition(command, RESP_CODE_CONTACT, mesh_idle, TRUE, doContactProcessing);
-	addTransition(command, RESP_CODE_END_OF_CONTACTS, mesh_idle, FALSE, doContactProcessingEnd);
-	addTransition(command, RESP_CODE_ERR, mesh_idle, FALSE, doError);
-	
-	D(bug(root, "onPushCodeAdvert: created CMD_GET_CONTACTS in response to advert/update\n"));
-	return ok;
-}
-
-enum meshcore_return onPathUpdated(struct Meshcore *root)
-{
-	// same action as onPushCodeAdvert
-	return onPushCodeAdvert(root);
-}
-
-enum meshcore_return onSendConfirmed(struct Meshcore *root)
-{
-	struct MeshCommand *acmd;
-	struct EventInfo info;
-	char strnum[12];
-	// Which pending async message does this relate to? 
-	
-	D(bug(root, "onSendConfirmed: recevied\n"));
-	// Handle asynchronous commands waiting for a response
-	acmd = NULL;
-	while (acmd=(struct MeshCommand*)MESH_Queue_Next(&root->qasynccmd,NULL)){
-		if (memcmp(&root->frame[1], acmd->acktag, 4) == 0){
-			if (root->interface.fnEvent){
-				initEvent(&info, meshradio_ack, ok);
-				root->interface.fnEvent(root->interface.context, root, &info);
-			}
-			// "id:i6|snr:n4|prefixpk:c12|channel:n3|pathlen:n3|path:c64|type:n2|sendertime:n10|signature:c8|topk:c12|status:c2|text:c255|_udx:1|_idx:3|_idx:7|_idx:8|_idx:9|"
-			// Set to delivered
-			strcpy(root->tmpDBcontact, "#|#|#|#|#|#|#|#|#|#|01|#|");
-			if (acmd->dbid > 0){
-				if (serialUnsignedToStr(strnum, 11, acmd->dbid) >0){
-					MDBUpdate(MESHCORE_MESSAGEGENERAL_DB,1,strnum,"#",root->tmpDBcontact);
-				}
-			}
-			D(bug(root, "onSendConfirmed: remove async command 0x%02X from queue\n", acmd->frame[0]));
-			MESH_Remove_Item(&root->qasynccmd, (struct Node*)acmd);
-			return ok;
-		}
-	}
-	
-	return oknull;
-}
-
-enum meshcore_return onMessageWaiting(struct Meshcore *root)
-{
-	struct MeshCommand *command;
-	UBYTE syncmessageCmd[] = {CMD_SYNC_NEXT_MESSAGE};
-	
-	if (!(command = (struct MeshCommand*)MESH_Add_New_Item(&root->qcmd,TRUE))){
-		return queue_full_warn;
-	}
-	initCommand(command, syncmessageCmd, sizeof(syncmessageCmd), root->lastEpochTime);
-	addTransition(command, RESP_CODE_NO_MORE_MESSAGES, mesh_idle, FALSE, NULL);
-	addTransition(command, RESP_CODE_CONTACT_MSG_RECV, mesh_idle, FALSE, doMessageProcessing);
-	addTransition(command, RESP_CODE_CONTACT_MSG_RECV_V3, mesh_idle, FALSE, doMessageProcessing);
-	addTransition(command, RESP_CODE_CHANNEL_MSG_RECV, mesh_idle, FALSE, doMessageProcessing);
-	addTransition(command, RESP_CODE_CHANNEL_MSG_RECV_V3, mesh_idle, FALSE, doMessageProcessing);
-	addTransition(command, RESP_CODE_CHANNEL_DATA_RECV, mesh_idle, FALSE, doDataProcessing);
-	addTransition(command, RESP_CODE_ERR, mesh_idle, FALSE, doError);
-	
-	D(bug(root, "onMessageWaiting: created CMD_SYNC_NEXT_MESSAGE in response to message waiting\n"));
-	
-	return ok;
-}
 
 enum meshcore_return doChannelTxtMessageSent(struct Meshcore *root, struct MeshCommand *cmd, UBYTE response)
 {
@@ -740,6 +655,137 @@ enum meshcore_return doContactAddUpdate(struct Meshcore *root, struct MeshComman
 			return doError(root, cmd, response);
 		}
 	}
+	
+	return ok;
+}
+
+enum meshcore_return doSendDirectFailed(struct Meshcore *root, struct MeshCommand *acmd)
+{
+	struct EventInfo info;
+	char strnum[12];
+	
+	// "id:i6|snr:n4|prefixpk:c12|channel:n3|pathlen:n3|path:c64|type:n2|sendertime:n10|signature:c8|topk:c12|status:c2|text:c255|_udx:1|_idx:3|_idx:7|_idx:8|_idx:9|"
+	// Set to failed
+	strcpy(root->tmpDBmessage, "#|#|#|#|#|#|#|#|#|#|03|#|");
+	if (acmd->dbid > 0){
+		if (serialUnsignedToStr(strnum, 11, acmd->dbid) >0){
+			MDBUpdate(MESHCORE_MESSAGEGENERAL_DB,1,strnum,"#",root->tmpDBmessage);
+		}
+	}
+	
+	D(bug(root, "doSendDirectFailed: remove async command 0x%02X from queue\n", acmd->frame[0]));
+
+	if (root->interface.fnEvent){
+		initEvent(&info, meshradio_ack, cmd_timeout);
+		info.key = acmd->dbid;
+		if (MeshCommandCode(acmd) == CMD_SEND_TXT_MSG){
+			info.pklen = 6;
+			memcpy(info.pk, &acmd->frame[7], 6); // to PK prefix
+		}
+		root->interface.fnEvent(root->interface.context, root, &info);
+	}
+	
+
+	return ok;
+}
+
+/////////////////////////////////////////////////
+//
+// Async command handlers
+//
+//
+enum meshcore_return onPushNewAdvert(struct Meshcore *root)
+{
+	return doContactProcessing(root, NULL, MeshCommandCode(root));
+}
+
+enum meshcore_return onPushCodeAdvert(struct Meshcore *root)
+{
+	struct MeshCommand *command;
+	ULONG contacttime ;
+	UBYTE contactsCmd[] = {CMD_GET_CONTACTS,0,0,0,0};
+	
+	// Use last contact time received from RESP_CODE_END_OF_CONTACTS
+	contacttime = LONG_BYTE_SWAP(root->latestContactTime);
+	memcpy(contactsCmd+1, &contacttime, sizeof(ULONG));
+	
+	// Queue new request to pull fresh contacts from radio
+	if (!(command = (struct MeshCommand*)MESH_Add_New_Item(&root->qcmd,TRUE))){
+		return queue_full_warn;
+	}
+	initCommand(command, contactsCmd, sizeof(contactsCmd), root->lastEpochTime);
+	addTransition(command, RESP_CODE_CONTACTS_START, mesh_idle, TRUE, doContactProcessingStart);
+	addTransition(command, RESP_CODE_CONTACT, mesh_idle, TRUE, doContactProcessing);
+	addTransition(command, RESP_CODE_END_OF_CONTACTS, mesh_idle, FALSE, doContactProcessingEnd);
+	addTransition(command, RESP_CODE_ERR, mesh_idle, FALSE, doError);
+	
+	D(bug(root, "onPushCodeAdvert: created CMD_GET_CONTACTS in response to advert/update\n"));
+	return ok;
+}
+
+enum meshcore_return onPathUpdated(struct Meshcore *root)
+{
+	// same action as onPushCodeAdvert
+	return onPushCodeAdvert(root);
+}
+
+enum meshcore_return onSendConfirmed(struct Meshcore *root)
+{
+	struct MeshCommand *acmd;
+	struct EventInfo info;
+	char strnum[12];
+	// Which pending async message does this relate to? 
+	
+	D(bug(root, "onSendConfirmed: recevied\n"));
+	// Handle asynchronous commands waiting for a response
+	acmd = NULL;
+	while (acmd=(struct MeshCommand*)MESH_Queue_Next(&root->qasynccmd,NULL)){
+		D(bug(root, "onSendConfirmed: searching async command list for ACK 0x%08X\n", *((ULONG*)acmd->acktag)));
+		if (memcmp(&root->frame[1], acmd->acktag, 4) == 0){
+			// "id:i6|snr:n4|prefixpk:c12|channel:n3|pathlen:n3|path:c64|type:n2|sendertime:n10|signature:c8|topk:c12|status:c2|text:c255|_udx:1|_idx:3|_idx:7|_idx:8|_idx:9|"
+			// Set to delivered
+			strcpy(root->tmpDBmessage, "#|#|#|#|#|#|#|#|#|#|01|#|");
+			if (acmd->dbid > 0){
+				if (serialUnsignedToStr(strnum, 11, acmd->dbid) >0){
+					MDBUpdate(MESHCORE_MESSAGEGENERAL_DB,1,strnum,"#",root->tmpDBmessage);
+				}
+			}
+			if (root->interface.fnEvent){
+				initEvent(&info, meshradio_ack, ok);
+				info.key = acmd->dbid;
+				if (MeshCommandCode(acmd) == CMD_SEND_TXT_MSG){
+					info.pklen = 6;
+					memcpy(info.pk, &acmd->frame[7], 6); // to PK prefix
+				}
+				root->interface.fnEvent(root->interface.context, root, &info);
+			}
+			D(bug(root, "onSendConfirmed: remove async command 0x%02X from queue\n", MeshCommandCode(acmd)));
+			MESH_Remove_Item(&root->qasynccmd, (struct Node*)acmd);
+			return ok;
+		}
+	}
+	
+	return oknull;
+}
+
+enum meshcore_return onMessageWaiting(struct Meshcore *root)
+{
+	struct MeshCommand *command;
+	UBYTE syncmessageCmd[] = {CMD_SYNC_NEXT_MESSAGE};
+	
+	if (!(command = (struct MeshCommand*)MESH_Add_New_Item(&root->qcmd,TRUE))){
+		return queue_full_warn;
+	}
+	initCommand(command, syncmessageCmd, sizeof(syncmessageCmd), root->lastEpochTime);
+	addTransition(command, RESP_CODE_NO_MORE_MESSAGES, mesh_idle, FALSE, NULL);
+	addTransition(command, RESP_CODE_CONTACT_MSG_RECV, mesh_idle, FALSE, doMessageProcessing);
+	addTransition(command, RESP_CODE_CONTACT_MSG_RECV_V3, mesh_idle, FALSE, doMessageProcessing);
+	addTransition(command, RESP_CODE_CHANNEL_MSG_RECV, mesh_idle, FALSE, doMessageProcessing);
+	addTransition(command, RESP_CODE_CHANNEL_MSG_RECV_V3, mesh_idle, FALSE, doMessageProcessing);
+	addTransition(command, RESP_CODE_CHANNEL_DATA_RECV, mesh_idle, FALSE, doDataProcessing);
+	addTransition(command, RESP_CODE_ERR, mesh_idle, FALSE, doError);
+	
+	D(bug(root, "onMessageWaiting: created CMD_SYNC_NEXT_MESSAGE in response to message waiting\n"));
 	
 	return ok;
 }

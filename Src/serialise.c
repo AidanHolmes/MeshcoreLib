@@ -3,6 +3,7 @@
  * File:        serialise.c
  * Description: database coversion to/from meshcore lib data structures
  * Changes:     v1.0 initial version
+ *              v1.1 defect processing # literals fixed
  *
  * Copyright 2026 Aidan Holmes
  *
@@ -290,7 +291,7 @@ unsigned short serialiseData(char *serialOut, unsigned short serialLen, char *fo
 				break;
 			case '#': // represents a literal entry to add to db field. Acts to skip field and add default data (or blank)
 				if (litend >= litstart){
-					outi += copyStr(&serialOut[outi], litstart, (litstart-litend)+1);
+					outi += copyStr(&serialOut[outi], litstart, (litend-litstart)+1);
 				}
 				break;
 			default:

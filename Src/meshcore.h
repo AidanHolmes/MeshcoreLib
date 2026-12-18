@@ -4,6 +4,7 @@
  * Description: meshcore library functions
  * Changes:     v1.0 Amiga Meshcore library for Amiga OS 3
  *              v1.1 Configuration fixes with more functions and dedicated radiocfg module
+ *              v1.2 Command failed functionality added for timeouts
  *
  * Copyright 2026 Aidan Holmes
  *
@@ -66,6 +67,7 @@ struct Meshcore;
 typedef enum meshcore_return (*t_fnToRadio)(void *context, UBYTE *frame, UWORD length) ;
 typedef ULONG (*t_fnEpochTime)(void *context) ;
 typedef enum meshcore_return (*t_fnCmdInit)(struct Meshcore *root, struct MeshCommand *cmd);
+typedef enum meshcore_return (*t_fnCmdFail)(struct Meshcore *root, struct MeshCommand *cmd);
 typedef enum meshcore_return (*t_fnDoCmd)(struct Meshcore *root, struct MeshCommand *cmd, UBYTE response);
 typedef void (*t_fnEvent)(void *context, struct Meshcore *root, struct EventInfo *info);
 
@@ -100,6 +102,7 @@ struct MeshCommand
 	UBYTE mesgType; // record RESP_CODE_SENT type - 1 = flood, 0 = direct
 	enum meshcore_state entryState;
 	t_fnCmdInit fnInit;
+	t_fnCmdFail fnFail;
 	UWORD transitionCount;
 	struct MeshCommandTransition transitions[MESHCORE_MAX_TRANSITIONS];
 };

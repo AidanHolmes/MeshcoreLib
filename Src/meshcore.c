@@ -4,6 +4,7 @@
  * Description: meshcore library functions
  * Changes:     v1.0 Amiga Meshcore library for Amiga OS 3
  *              v1.1 Configuration fixes with more functions and dedicated radiocfg module
+ *                   Async queue would loop forever as it wasn't progressing to next command
  *
  * Copyright 2026 Aidan Holmes
  *
@@ -156,14 +157,17 @@ static enum meshcore_return idleProcessing(struct Meshcore *root)
 			if (cmd->fnInit){
 				cmd->fnInit(root, cmd);
 			}
-			D(bug(root, "idleProcessing: New command 0x%02X from queue at time 0x%04X\n", cmd->frame[0], cmd->startedTime));
+			D(bug(root, "idleProcessing: New command 0x%02X from queue at time 0x%08X\n", MeshCommandCode(cmd), cmd->startedTime));
 			ret = meshcoreSend(root, cmd->frame, cmd->length);
 		}
 	}else{ // Current active command, check timeout
 		cmd = root->activeCmd;
 		if (root->lastEpochTime > cmd->startedTime + cmd->timeout){
 			if (cmd->retries == 0){
-				D(bug(root, "idleProcessing: Command 0x%02X timed out. Created time 0x%04X\n", cmd->frame[0], cmd->startedTime));
+				D(bug(root, "idleProcessing: Command 0x%02X timed out. Created time 0x%08X\n", MeshCommandCode(cmd), cmd->startedTime));
+				if (cmd->fnFail){
+					cmd->fnFail(root, cmd);
+				}
 				root->activeCmd = NULL;
 				MESH_Remove_Item(&root->qcmd, (struct Node*)cmd);
 				handleError(root, cmd_timeout);
@@ -171,7 +175,7 @@ static enum meshcore_return idleProcessing(struct Meshcore *root)
 				--cmd->retries;
 				cmd->startedTime = root->lastEpochTime ;
 				// Retry command
-				D(bug(root, "idleProcessing: Retry command 0x%02X time 0x%04X\n", cmd->frame[0], cmd->startedTime));
+				D(bug(root, "idleProcessing: Retry command 0x%02X time 0x%08X\n", cmd->frame[0], cmd->startedTime));
 				ret = meshcoreSend(root, cmd->frame, cmd->length);
 			}
 		}
@@ -179,16 +183,21 @@ static enum meshcore_return idleProcessing(struct Meshcore *root)
 	
 	// Handle asynchronous commands waiting for a response
 	cmd = NULL;
-	while (cmd=(struct MeshCommand*)MESH_Queue_Next(&root->qasynccmd,NULL)){
+	//D(bug(root, "idleProcessing: current time %u sec\n", root->lastEpochTime));
+	while (cmd=(struct MeshCommand*)MESH_Queue_Next(&root->qasynccmd,(struct Node*)cmd)){
+		//D(bug(root, "idleProcessing: Async command 0x%02X waiting in queue from %u sec, timeout at %u sec\n", MeshCommandCode(cmd), cmd->startedTime, cmd->timeout));
 		if (root->lastEpochTime > cmd->startedTime + cmd->timeout){
 			if (cmd->retries == 0){
-				D(bug(root, "idleProcessing: Async command 0x%02X time out. Created time 0x%04X\n", cmd->frame[0], cmd->startedTime));
+				D(bug(root, "idleProcessing: Async command 0x%02X time out. Created time 0x%08X\n", MeshCommandCode(cmd), cmd->startedTime));
+				if (cmd->fnFail){
+					cmd->fnFail(root, cmd);
+				}
 				MESH_Remove_Item(&root->qasynccmd, (struct Node*)cmd);
 			}else{
 				--cmd->retries;
 				cmd->startedTime = root->lastEpochTime ;
 				// Retry command
-				D(bug(root, "idleProcessing: Async command 0x%02X retry. Created time 0x%04X\n", cmd->frame[0], cmd->startedTime));
+				D(bug(root, "idleProcessing: Async command 0x%02X retry. Created time 0x%08X\n", MeshCommandCode(cmd), cmd->startedTime));
 				ret = meshcoreSend(root, cmd->frame, cmd->length);
 			}
 		}
@@ -632,6 +641,8 @@ enum meshcore_return meshcoreSendText(struct Meshcore *root, UBYTE *pk, char *me
 	addTransition(command, RESP_CODE_OK, mesh_idle, FALSE, doPacketSent); // Not sure if this is needed
 	addTransition(command, RESP_CODE_SENT, mesh_idle, FALSE, doPacketSent);
 	addTransition(command, RESP_CODE_ERR, mesh_idle, FALSE, doError);
+	command->fnFail = doSendDirectFailed;
+	
 	return ok;
 	
 }

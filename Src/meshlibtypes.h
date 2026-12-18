@@ -74,6 +74,13 @@ enum meshcore_config_event_type {
 	meshcore_config_hashmode
 };
 
+enum meshcore_message_status {
+	meshcore_message_pending=0,
+	meshcore_message_delivered=1,
+	meshcore_message_received=2,
+	meshcore_message_failed=3
+};// 0 = pending, 1 = delivered, 2 = received, 3 = failed
+
 #define ADV_TYPE_NONE     0
 #define ADV_TYPE_CHAT     1
 #define ADV_TYPE_REPEATER 2
@@ -131,7 +138,7 @@ struct MeshMessageInfo
 	ULONG senderTimestamp;
 	UBYTE signature[4];
 	UBYTE topkprefix[6];
-	UBYTE status;
+	UBYTE status;			// 0 = pending, 1 = delivered, 2 = received, 3 = failed
 	char text[255];
 };
 

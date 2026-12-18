@@ -5,7 +5,7 @@
 
 
 /*
-**	$VER: meshcore_protos.h 1.0 (15.12.2026)
+**	$VER: meshcore_protos.h 1.0 (17.12.2026)
 **
 **	C prototypes. For use with 32 bit integers only.
 **
