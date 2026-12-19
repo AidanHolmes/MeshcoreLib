@@ -42,4 +42,6 @@ struct MeshcoreAutoAdd* GetAutoAddConfig(APTR handle)(a3)
 BOOL UpdateHashMode(APTR handle, UBYTE hashsize)(a3/d0)
 BOOL SetFloodScope(APTR handle, char *name, UBYTE *key)(a3/a0/a1)
 struct MeshcoreFloodScope* GetFloodScope(APTR handle)(a3)
+UWORD PrevContactInfo(APTR handle, ULONG time, ULONG recno, struct MeshContactInfo *info, UWORD contacts)(a3/d0/d1/a1/d2)
+UWORD PrevMessageInfo(APTR handle, LONG channelID, ULONG id, ULONG recno, struct MeshMessageInfo *info, UWORD messages)(a3/d0/d1/d2/a1/d3)
 ==end

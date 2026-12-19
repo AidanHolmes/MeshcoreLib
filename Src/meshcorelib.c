@@ -4,6 +4,8 @@
  * Description: meshcore exported library functions and singleton process
  * Changes:     v1.0 Amiga Meshcore library for Amiga OS 3
  *              v1.1 Configuration fixes, flood scope and hash mode extensions
+ *                   Muted events now mute from events bit mask as well as the signal
+ *                   PrevContactInfo and PrevMessageInfo added to fetch latest records first
  *
  * Copyright 2026 Aidan Holmes
  *
@@ -71,6 +73,8 @@
 #define CMD_UPDATECONTACTCONFIG	CMD_NONSTD + 21
 #define CMD_UPDATEHASHSIZE		CMD_NONSTD + 22
 #define CMD_SETFLOODSCOPE		CMD_NONSTD + 23
+#define CMD_PREVCONTACT			CMD_NONSTD + 24
+#define CMD_PREVMESSAGE			CMD_NONSTD + 25
 
 extern struct ExecBase *SysBase;
 
@@ -614,7 +618,8 @@ static BYTE cmdRemoveContact(struct LibDevBase *base, struct IOStdReq *std)
 	}
 
 	std->io_Actual = 0;
-	if (!isMeshcoreOK(meshcoreRemoveContact(base->mesh, std->io_Data, std->io_Actual==0?FALSE:TRUE))){
+	
+	if (!isMeshcoreOK(meshcoreRemoveContact(base->mesh, std->io_Data, std->io_Offset==0?FALSE:TRUE))){
 		std->io_Error = IOERR_OPENFAIL;
 	}
 	
@@ -817,7 +822,7 @@ exit:
 	return std->io_Error;
 }
 
-static BYTE cmdNextContacts(struct LibDevBase *base, struct IOStdReq *std)
+static BYTE cmdNextContacts(struct LibDevBase *base, struct IOStdReq *std, BOOL forward)
 {
 	struct Meshcore *root;
 	char strTime[11], *key = NULL;
@@ -835,7 +840,7 @@ static BYTE cmdNextContacts(struct LibDevBase *base, struct IOStdReq *std)
 	}
 
 	// Set key if offset time isn't zero, otherwise MDBNext provides first record
-	if (std->io_Offset > 0){
+	if (std->io_Offset != 0xFFFFFFFF){
 		len = serialUnsignedToStr(strTime, 11, std->io_Offset);
 		if (len == 0){
 			std->io_Error = IOERR_BADLENGTH;
@@ -848,7 +853,12 @@ static BYTE cmdNextContacts(struct LibDevBase *base, struct IOStdReq *std)
 	std->io_Actual = 0;
 	base->dbContactReq = std; // store in base for callback
 	rows = std->io_Length / sizeof(struct MeshContactInfo);
-	if (MDB_ISSTOP_RET(ret = MDBNext(MESHCORE_CONTACT_DB, CONTACT_IDX, key, recno, rows))){
+	if (forward){
+		ret = MDBNext(MESHCORE_CONTACT_DB, CONTACT_IDX, key, recno, rows);
+	}else{
+		ret = MDBPrev(MESHCORE_CONTACT_DB, CONTACT_IDX, key, recno, rows);
+	}
+	if (MDB_ISSTOP_RET(ret)){
 		std->io_Error = IOERR_OPENFAIL;
 	}
 	base->dbContactReq = NULL; // Clear the request pointer
@@ -991,7 +1001,7 @@ exit:
 	return std->io_Error;
 }
 
-static BYTE cmdNextMessages(struct LibDevBase *base, struct IOStdReq *std)
+static BYTE cmdNextMessages(struct LibDevBase *base, struct IOStdReq *std, BOOL forward)
 {
 	struct Meshcore *root;
 	char strIDX[11], *key=NULL;
@@ -1032,7 +1042,12 @@ static BYTE cmdNextMessages(struct LibDevBase *base, struct IOStdReq *std)
 	std->io_Actual = 0;
 	base->dbMessageReq = std; // store in base for callback
 	rows = std->io_Length / sizeof(struct MeshContactInfo);
-	if (MDB_ISSTOP_RET(ret = MDBNext(dbname,MESSAGE_IDX,key, recno, rows))){
+	if (forward){
+		ret = MDBNext(dbname,MESSAGE_IDX,key, recno, rows);
+	}else{
+		ret = MDBPrev(dbname,MESSAGE_IDX,key, recno, rows);
+	}
+	if (MDB_ISSTOP_RET(ret)){
 		std->io_Error = IOERR_OPENFAIL;
 	}
 	base->dbMessageReq = NULL; // Clear the request pointer
@@ -1165,11 +1180,17 @@ confirmstartup:
 					case CMD_SEARCHMESSAGE:
 						cmdSearchMessages(base,std);
 						break;
+					case CMD_PREVCONTACT:
+						cmdNextContacts(base,std, FALSE);
+						break;
 					case CMD_NEXTCONTACT:
-						cmdNextContacts(base,std);
+						cmdNextContacts(base,std, TRUE);
+						break;
+					case CMD_PREVMESSAGE:
+						cmdNextMessages(base,std, FALSE);
 						break;
 					case CMD_NEXTMESSAGE:
-						cmdNextMessages(base,std);
+						cmdNextMessages(base,std, TRUE);
 						break;
 					case CMD_GETCONTACT:
 						cmdGetContact(base, std);
@@ -1534,7 +1555,7 @@ __SAVE_DS__ ULONG __ASM__ GetEvents(__REG__(a3, APTR) handle, __REG__(d0, BOOL) 
 	ULONG events = 0, i;
 	
 	if (usr){
-		events = usr->events;
+		events = usr->events & usr->eventMask ;
 		if (clear){
 			for(i=0; i<MAX_EVENTS;i++){
 				if (events & (1 << i)){
@@ -2052,4 +2073,37 @@ __SAVE_DS__ struct MeshcoreFloodScope* __ASM__ GetFloodScope(__REG__(a3, APTR) h
 		ReleaseSemaphore(&base->libsem);
 	}
 	return ret;
+}
+
+__SAVE_DS__ UWORD __ASM__ PrevContactInfo(__REG__(a3, APTR) handle, __REG__(d0, ULONG) time, __REG__(d1, ULONG) recno, __REG__(a1, struct MeshContactInfo*) info, __REG__(d2, UWORD) contacts, __REG__(a6, struct LibDevBase *)base)
+{
+	struct UserMeshcore *usr = (struct UserMeshcore*)handle;
+	usr->std->io_Command = CMD_PREVCONTACT;
+	usr->std->io_Length = sizeof(struct MeshContactInfo) * contacts;
+	usr->std->io_Actual = recno;
+	usr->std->io_Offset = time;
+	usr->std->io_Data = info;
+	if (sendAndWait(base, usr->std) == 0){
+		return (UWORD)(usr->std->io_Actual / sizeof(struct MeshContactInfo));
+	}
+	return 0;
+}
+
+__SAVE_DS__ UWORD __ASM__ PrevMessageInfo(__REG__(a3, APTR) handle, __REG__(d0, LONG) channelID, __REG__(d1, ULONG) id, __REG__(d2, ULONG) recno, __REG__(a1, struct MeshMessageInfo*) info, __REG__(d3, UWORD) messages, __REG__(a6, struct LibDevBase *)base)
+{
+	struct UserMeshcore *usr = (struct UserMeshcore*)handle;
+	usr->std->io_Command = CMD_PREVMESSAGE;
+	usr->std->io_Length = sizeof(struct MeshMessageInfo) * messages;
+	usr->std->io_Actual = recno;
+	usr->std->io_Offset = id;
+	usr->std->io_Data = info;
+	if (channelID < 0){
+		channelID = 0xFFFFFFFF;
+	}
+	usr->std->io_Unit = (struct Unit*)channelID;
+	
+	if (sendAndWait(base, usr->std) == 0){
+		return (UWORD)(usr->std->io_Actual / sizeof(struct MeshMessageInfo));
+	}
+	return 0;
 }

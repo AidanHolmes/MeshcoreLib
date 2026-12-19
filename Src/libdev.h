@@ -94,6 +94,8 @@ __SAVE_DS__ struct MeshcoreAutoAdd* __ASM__ GetAutoAddConfig(__REG__(a3, APTR) h
 __SAVE_DS__ BOOL __ASM__ UpdateHashMode(__REG__(a3, APTR) handle, __REG__(d0, UBYTE) hashsize, __REG__(a6, struct LibDevBase *)base);
 __SAVE_DS__ BOOL __ASM__ SetFloodScope(__REG__(a3, APTR) handle, __REG__(a0, char*) name, __REG__(a1, UBYTE*) key, __REG__(d2, BYTE) maxhops, __REG__(a6, struct LibDevBase *)base);
 __SAVE_DS__ struct MeshcoreFloodScope* __ASM__ GetFloodScope(__REG__(a3, APTR) handle, __REG__(a6, struct LibDevBase *)base);
+__SAVE_DS__ UWORD __ASM__ PrevContactInfo(__REG__(a3, APTR) handle, __REG__(d0, ULONG) time, __REG__(d1, ULONG) recno, __REG__(a1, struct MeshContactInfo*) info, __REG__(d2, UWORD) contacts, __REG__(a6, struct LibDevBase *)base);
+__SAVE_DS__ UWORD __ASM__ PrevMessageInfo(__REG__(a3, APTR) handle, __REG__(d0, LONG) channelID, __REG__(d1, ULONG) id, __REG__(d2, ULONG) recno, __REG__(a1, struct MeshMessageInfo*) info, __REG__(d3, UWORD) messages, __REG__(a6, struct LibDevBase *)base);
 
 /* Customise base according to requirements */
 struct LibDevBase

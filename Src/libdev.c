@@ -208,6 +208,8 @@ const APTR vectors[] =
 	(APTR)UpdateHashMode,
 	(APTR)SetFloodScope,
 	(APTR)GetFloodScope,
+	(APTR)PrevContactInfo,
+	(APTR)PrevMessageInfo,
 /* End of custom library functions */
    (APTR)-1
 };

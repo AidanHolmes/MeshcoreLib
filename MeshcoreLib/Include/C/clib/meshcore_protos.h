@@ -5,7 +5,7 @@
 
 
 /*
-**	$VER: meshcore_protos.h 1.0 (17.12.2026)
+**	$VER: meshcore_protos.h 1.0 (19.12.2026)
 **
 **	C prototypes. For use with 32 bit integers only.
 **
@@ -62,5 +62,9 @@ struct MeshcoreAutoAdd* GetAutoAddConfig(APTR handle);
 BOOL UpdateHashMode(APTR handle, ULONG hashsize);
 BOOL SetFloodScope(APTR handle, char * name, UBYTE * key);
 struct MeshcoreFloodScope* GetFloodScope(APTR handle);
+UWORD PrevContactInfo(APTR handle, ULONG time, ULONG recno, struct MeshContactInfo * info,
+	ULONG contacts);
+UWORD PrevMessageInfo(APTR handle, LONG channelID, ULONG id, ULONG recno,
+	struct MeshMessageInfo * info, ULONG messages);
 
 #endif	/*  CLIB_MESHCORE_PROTOS_H  */
