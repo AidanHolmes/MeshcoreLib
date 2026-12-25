@@ -6,6 +6,8 @@
  *              v1.1 Configuration fixes, flood scope and hash mode extensions
  *                   Muted events now mute from events bit mask as well as the signal
  *                   PrevContactInfo and PrevMessageInfo added to fetch latest records first
+ *              v1.2 Close radio connection when last handle released by user
+ *                   Faster command processing with okmore responses from cmd functions
  *
  * Copyright 2026 Aidan Holmes
  *
@@ -26,7 +28,6 @@
 #include "meshcore.h"
 #include "meshlibtypes.h"
 #include <dos/dos.h>
-//#include <dos.h>
 #include <proto/dos.h>
 #include <dos/dostags.h>
 #include <string.h>
@@ -1068,6 +1069,7 @@ __SAVE_DS__ void cmdHandler(void)
 	BOOL bTerminate = FALSE, bSetupOK = FALSE;
 	ULONG sigs = 0, drivermask = 0, termmask = 0, waitmasks = 0, serialmask = 0;
 	const int bufferLen = MESHCORE_MAX_FRAME;
+	enum meshcore_return meshRet = ok;
 #ifdef _DEBUG
 	BPTR dbgFile = NULL;
 #endif
@@ -1147,6 +1149,7 @@ confirmstartup:
 			bTerminate = TRUE ;
 			continue;
 		}
+		meshRet = ok;
 		
 		if (sigs & drivermask){
 			while(std = (struct IOStdReq*)GetMsg(base->drvPort)){
@@ -1283,7 +1286,7 @@ confirmstartup:
 							Write(dbgFile, sio->IOSer.io_Data, sio->IOSer.io_Actual);
 						}
 #endif
-						meshcoreFromRadio(base->mesh, sio->IOSer.io_Data, sio->IOSer.io_Actual);
+						meshRet = meshcoreFromRadio(base->mesh, sio->IOSer.io_Data, sio->IOSer.io_Actual);
 						ReleaseSemaphore(&base->sem);
 						// Check remaining buffer and request further data
 						sio->IOSer.io_Command = SDCMD_QUERY;
@@ -1296,7 +1299,7 @@ confirmstartup:
 				}
 			}
 		}
-		if(sigs == 0){
+		if(sigs == 0 || meshRet == okmore){ // v1.2 process responses from meshcoreFromRadio to process faster
 			if (base->initialised){
 				meshcoreTick(base->mesh);
 			}
@@ -1468,13 +1471,22 @@ __SAVE_DS__ VOID __ASM__ FreeHandle (__REG__(a3, APTR) handle, __REG__(a6, struc
 	struct UserMeshcore *usr = (struct UserMeshcore*)handle;
 	ObtainSemaphore(&base->libsem);
 	if (usr){
+		Remove((struct Node*)usr);
+		if (IsListEmpty(&base->usrHandles)){
+			// If this is the last handle open then close 
+			// connection to radio.
+			usr->std->io_Command = CMD_DISCONNECT;
+			usr->std->io_Length = 0;
+			ReleaseSemaphore(&base->libsem); // Release to unlock the processing on events
+			sendAndWait(base, usr->std) ;
+			ObtainSemaphore(&base->libsem); // lock again and complete
+		}
 		FreeSignal(usr->usrSignal);
 		usr->usrSignal = -1;
 		usr->usrTask = NULL;
 		DeleteMsgPort(usr->std->io_Message.mn_ReplyPort);
 		FreeVec(usr->std);
 		usr->std = NULL ;
-		Remove((struct Node*)usr);
 		FreeVec(usr);
 	}
 	ReleaseSemaphore(&base->libsem);
@@ -1519,6 +1531,10 @@ __SAVE_DS__ BOOL __ASM__ Connected(__REG__(a3, APTR) handle, __REG__(a6, struct 
 
 		if (base->status_bits & (1 << 10)){
 			ret = FALSE ;
+		}
+		
+		if (base->mesh->state == mesh_disconnected){
+			ret = FALSE;
 		}
 	}
 	

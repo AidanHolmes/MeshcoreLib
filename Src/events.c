@@ -5,6 +5,7 @@
  * Changes:     v1.0 code for Amiga OS 3
  *              v1.1 doSendDirectFailed command handler added
  *                   Fix: Estimated timeout incorrectly read from RESP_CODE_SENT
+ *              v1.2 faster channel sync by returning okmore
  *
  *
  * Copyright 2026 Aidan Holmes
@@ -181,7 +182,7 @@ enum meshcore_return doChannelProcessing(struct Meshcore *root, struct MeshComma
 			}
 		}
 		if (i >= 50){
-			return oknull;
+			return okmore;
 		}
 	}
 	
@@ -212,7 +213,7 @@ enum meshcore_return doChannelProcessing(struct Meshcore *root, struct MeshComma
 		root->interface.fnEvent(root->interface.context, root, &info);
 	}
 	
-	return ok;
+	return okmore;
 }
 
 enum meshcore_return doDataProcessing(struct Meshcore *root, struct MeshCommand *cmd, UBYTE response)
@@ -424,7 +425,7 @@ enum meshcore_return doError(struct Meshcore *root, struct MeshCommand *cmd, UBY
 
 static enum meshcore_return saveMessageToDirect(struct Meshcore *root, struct MeshCommand *cmd)
 {
-	//id:i6|snr:d4|prefixpk:c12|channel:n3|pathlen:n3|path:c64|type:n2|sendertime:n10|signature:c8|text:c255|status:c10|_udx:1|_idx:3|_idx:7|_idx:8|_idx:9|
+	//id:i6|snr:n4|prefixpk:a12|channel:n3|pathlen:n3|path:a64|type:n2|sendertime:n10|signature:a8|topk:a12|status:a2|text:a255|_udx:1|_idx:3|_idx:7|_idx:8|_idx:9|
 	struct EventInfo info;
 	char tmpstr[17];
 	int ret =0;

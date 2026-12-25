@@ -364,7 +364,7 @@ static enum meshcore_return loadStartSequence(struct Meshcore *root)
 		return queue_full_warn;
 	}
 	initCommand(command, channelCmd, sizeof(channelCmd), root->lastEpochTime);
-	command->fnInit = fnScanAllChannelsCmd; // small cheat to scan 0-7 channels
+	command->fnInit = fnScanAllChannelsCmd; // small cheat to scan all channels
 	addTransition(command, RESP_CODE_CHANNEL_INFO, mesh_idle, FALSE, doChannelProcessing);
 	addTransition(command, RESP_CODE_ERR, mesh_idle, FALSE, doError);
 	
@@ -925,6 +925,7 @@ enum meshcore_return meshcoreFromRadio(struct Meshcore *root, UBYTE *fragment, U
 {
 	UWORD i = 0;
 	UBYTE c;
+	enum meshcore_return ret = ok ;
 	
 	if (root->type == companion_ble){
 		// Assume entire fragment is the frame as we have no other controls
@@ -933,7 +934,7 @@ enum meshcore_return meshcoreFromRadio(struct Meshcore *root, UBYTE *fragment, U
 		}
 		memcpy(root->frame, fragment, length);
 		root->frameLength = length;
-		meshcoreReceive(root);
+		ret = meshcoreReceive(root);
 	}else{
 		for (i=0; i<length; i++){
 			c = fragment[i];
@@ -963,7 +964,7 @@ enum meshcore_return meshcoreFromRadio(struct Meshcore *root, UBYTE *fragment, U
 						// Notify that we received a new frame, but only
 						// if the frame fits in our buffer
 						if (root->frameLength > 0 && root->frameLength <= MESHCORE_MAX_FRAME){
-							meshcoreReceive(root);
+							ret = meshcoreReceive(root);
 						}
 						
 						meshcoreSetParserState(root, framesync);
@@ -976,5 +977,5 @@ enum meshcore_return meshcoreFromRadio(struct Meshcore *root, UBYTE *fragment, U
 			}
 		}
 	}
-	return ok;
+	return ret;
 }

@@ -45,6 +45,7 @@ Test
 TestLib
 CommsTest
 SerialTest
+updlibs.sh
 
 # Debug files
 *.dSYM/

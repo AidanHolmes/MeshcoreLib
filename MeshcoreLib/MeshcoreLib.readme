@@ -3,7 +3,7 @@ Kurz: Meshcore library
 Uploader: amiga@aidanholmes.co.uk (Aidan Holmes)
 Author: amiga@aidanholmes.co.uk (Aidan Holmes)
 Type: comm/misc
-Version: 1.1
+Version: 1.2
 Requires: Poseidon USB, USB controller and a Meshcore radio
 Architecture: m68k-amigaos >= v36
 Distribution: Aminet
@@ -31,6 +31,7 @@ Versions
 --------
 1.0 - 12 Dec 2026: First released version for testing and feedback.
 1.1 - 15 Dec 2026: Minor update to support and fix some radio configuration
+1.2 - 19 Dec 2026: New library functions and fix to message db record creation
 
 IMPORTANT NOTE:
 ---------------

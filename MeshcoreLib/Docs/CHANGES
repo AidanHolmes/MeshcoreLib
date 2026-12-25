@@ -2,4 +2,7 @@ Amiga Meshcore library (Amesh)
 
 V1.0 (12-Dec-2026): initial release for testing
 V1.1 (15-Dec-2026): extensions to handle configuration of flood scope and hash sizes
- 
+V1.2 (19-Dec-2026): fix: database entries missing some literals in the encoding (incorrect flags in message data)
+                    new: PrevContactInfo and PrevMessageInfo added to reverse search records
+V1.3 (25-Dec-2026): fix: connection to radio now much faster and avoids waiting for next tick
+                    fix: close radio serial connection when last client releases their handle

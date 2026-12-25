@@ -111,14 +111,26 @@ Also see: NextMessageInfo
 ### NextContactInfo
 Params: handle, time, recno, *info, contacts  
 Returns: UWORD  
-Notes: get the next contact following NewContactInfo. Recno is the database ID and unique per record.  
+Notes: get the next contact following NewContactInfo or start with zero recno and 0xFFFFFFFF time key. Recno is the database ID and unique per record.  
 Also see: NewContactInfo  
 
 ### NextMessageInfo
 Params: handle, channelID, id, recno, *info, messages  
 Returns: UWORD  
-Notes: fetch next unique message in index. Previous info will provide recno and id.  
-Also see:  
+Notes: fetch next unique message in index. Returned info struct will provide recno and id for next call.  
+Also see: NewMessageInfo
+
+### PrevContactInfo
+Params: handle, time, recno, *info, contacts  
+Returns: UWORD  
+Notes: get the previous contact following NewContactInfo or start with zero recno and 0xFFFFFFFF time key. Recno is the database ID and unique per record.  
+Also see: NewContactInfo  
+
+### PrevMessageInfo
+Params: handle, channelID, id, recno, *info, messages  
+Returns: UWORD  
+Notes: fetch previous unique message in index. The returned info record will provide recno and id for next iteration.  
+Also see: NewMessageInfo
 
 ### GetContactInfo
 Params: handle, recno, *info  
